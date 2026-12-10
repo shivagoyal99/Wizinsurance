@@ -2862,6 +2862,20 @@ window.addEventListener('load', function(){ window.scrollTo(0,0); });
 .tl-sub{font-size:12px;color:var(--muted);margin:6px 0 2px;} .tl-sub2{font-size:12px;color:var(--muted);margin:0 0 14px;} .tl-sub2 strong{color:var(--navy);} .tl-est{color:#92400e;}
 .tl-actions{display:flex;align-items:center;gap:12px;}
 .tl-actions .buy-btn{flex:1;}
+.ci-box{margin:14px 0 4px;padding:12px 14px;border:1.5px solid #cbd5e1;border-radius:10px;background:#f8fafc;}
+.ci-head{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:var(--navy);cursor:pointer;}
+.ci-head input{width:18px;height:18px;accent-color:#0d1f3c;}
+.ci-tag{font-size:10.5px;font-weight:700;background:#dbeafe;color:#1e40af;padding:2px 8px;border-radius:20px;}
+.ci-note{font-size:11.5px;color:var(--muted);margin-top:8px;line-height:1.5;}
+.ci-note.warn{color:#b45309;font-weight:600;}
+.tl-ci{border-top:1px solid #e5e7eb;margin:10px 0 8px;padding-top:8px;font-size:12.5px;}
+.tl-ci-row{display:flex;justify-content:space-between;gap:10px;padding:2px 0;color:var(--muted);} .tl-ci-row b{color:var(--navy);font-weight:600;}
+.tl-ci-save{font-size:12px;color:#15803d;margin-top:4px;}
+.tl-ci-link{background:none;border:none;padding:0;font-size:12.5px;font-weight:600;color:#1d4ed8;cursor:pointer;text-decoration:underline;font-family:inherit;}
+.tl-ci-warn{font-size:12px;color:#b45309;margin:8px 0;}
+#ci-modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9999;align-items:center;justify-content:center;padding:16px;}
+#ci-modal .ci-modal-box{background:#fff;border-radius:14px;padding:22px;max-width:380px;width:100%;}
+#ci-modal select{width:100%;padding:10px 12px;border:1.5px solid var(--border);border-radius:8px;font-size:14px;margin:4px 0 12px;font-family:inherit;}
 </style>
 </head><style>.form-card{border-radius:16px;} .cov-term-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;} .cov-term-grid .select-wrap{display:block;min-width:0;} .cov-term-grid .coverage-row{margin-bottom:0;} @media(max-width:480px){.cov-term-grid{grid-template-columns:1fr;}}</style>
 </head>
@@ -3091,7 +3105,7 @@ window.addEventListener('load', function(){ window.scrollTo(0,0); });
           <div class="field-wrap">
             <label>Age</label>
             <div class="stepper-wrap">
-              <input type="number" id="age1" placeholder="30" min="18" max="75" value="30" onchange="ageToDob('age1','dob1'); liAgeNote()"/>
+              <input type="number" id="age1" placeholder="30" min="18" max="75" value="30" onchange="ageToDob('age1','dob1'); liAgeNote(); ciNote()"/>
               <div class="stepper-arrows">
                 <button class="stepper-btn stepper-inc" onclick="stepInput('age1',1)">▲</button>
                 <button class="stepper-btn stepper-dec" onclick="stepInput('age1',-1)">▼</button>
@@ -3117,7 +3131,7 @@ window.addEventListener('load', function(){ window.scrollTo(0,0); });
           <div class="coverage-row">
             <span class="select-label">Term length</span>
             <div class="select-wrap">
-              <select id="term1" onchange="liAgeNote()">
+              <select id="term1" onchange="liAgeNote(); ciNote()">
                 <option value="T10">10 years</option>
                 <option value="T20">20 years</option>
                 <option value="T25">25 years</option>
@@ -3131,8 +3145,8 @@ window.addEventListener('load', function(){ window.scrollTo(0,0); });
         <div class="preexisting-row">
           <div class="preexisting-label">Sex (used for pricing)</div>
           <div class="pre-radio-group">
-            <label class="pre-radio"><input type="radio" name="sex1" value="f" checked/> Female</label>
-            <label class="pre-radio"><input type="radio" name="sex1" value="m"/> Male</label>
+            <label class="pre-radio"><input type="radio" name="sex1" value="f" checked onchange="ciNote()"/> Female</label>
+            <label class="pre-radio"><input type="radio" name="sex1" value="m" onchange="ciNote()"/> Male</label>
           </div>
         </div>
 
@@ -3149,9 +3163,37 @@ window.addEventListener('load', function(){ window.scrollTo(0,0); });
             </span>
           </div>
           <div class="pre-radio-group">
-            <label class="pre-radio"><input type="radio" name="smoke1" value="0" checked/> Non-smoker</label>
-            <label class="pre-radio"><input type="radio" name="smoke1" value="1"/> Smoker</label>
+            <label class="pre-radio"><input type="radio" name="smoke1" value="0" checked onchange="ciNote()"/> Non-smoker</label>
+            <label class="pre-radio"><input type="radio" name="smoke1" value="1" onchange="ciNote()"/> Smoker</label>
           </div>
+        </div>
+      </div>
+
+      <div class="ci-box" id="ci-box">
+        <label class="ci-head"><input type="checkbox" id="ci-on" onchange="ciFormToggle()"/> Add critical illness <span class="ci-tag">iA only</span></label>
+        <div id="ci-fields" style="display:none;">
+          <div class="cov-term-grid">
+            <div class="coverage-row">
+              <span class="select-label">Critical illness amount</span>
+              <div class="select-wrap">
+                <select id="ci-amt" onchange="ciNote()">
+                  <option value="50000" selected>$50,000</option>
+                  <option value="75000">$75,000</option>
+                  <option value="100000">$100,000</option>
+                </select>
+              </div>
+            </div>
+            <div class="coverage-row">
+              <span class="select-label">Illnesses covered</span>
+              <div class="select-wrap">
+                <select id="ci-ill" onchange="ciNote()">
+                  <option value="4" selected>4 illnesses</option>
+                  <option value="25">25 illnesses</option>
+                </select>
+              </div>
+            </div>
+          </div>
+          <div id="ci-note" class="ci-note"></div>
         </div>
       </div>
 
@@ -3294,6 +3336,20 @@ window.addEventListener('load', function(){ window.scrollTo(0,0); });
   <div class="cmp-body" id="cmp-body"></div>
 </div>
 
+<div id="ci-modal" onclick="if(event.target===this)closeCiModal()">
+  <div class="ci-modal-box">
+    <h3 style="font-family:'Playfair Display',serif;color:var(--navy);font-size:19px;margin-bottom:4px;">Critical illness with iA</h3>
+    <p style="font-size:12.5px;color:var(--muted);margin-bottom:14px;">Added to your iA term policy. The policy fee is charged once.</p>
+    <label style="font-size:12px;font-weight:600;color:var(--muted);">Amount</label>
+    <select id="ci-modal-amt"><option value="50000">$50,000</option><option value="75000">$75,000</option><option value="100000">$100,000</option></select>
+    <label style="font-size:12px;font-weight:600;color:var(--muted);">Illnesses covered</label>
+    <select id="ci-modal-ill"><option value="4">4 illnesses</option><option value="25">25 illnesses</option></select>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button class="buy-btn" style="background:#0d1f3c;border:none;color:#fff;flex:1;" onclick="applyCiModal()">Apply</button>
+      <button class="buy-btn" id="ci-modal-remove" style="background:#fff;border:1.5px solid #0d1f3c;color:#0d1f3c;flex:1;" onclick="removeCi()">Remove</button>
+    </div>
+  </div>
+</div>
 <div id="contact-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:9999; align-items:center; justify-content:center;">
   <div style="background:var(--white); border-radius:16px; padding:32px; max-width:400px; width:90%; box-shadow:0 20px 60px rgba(0,0,0,0.3); position:relative;">
     <button onclick="closeModal()" style="position:absolute; top:14px; right:16px; background:none; border:none; font-size:20px; cursor:pointer; color:var(--muted);">×</button>
@@ -3537,6 +3593,7 @@ document.addEventListener('keydown', function(e) {
 });
 
 </script>
+<script src="ci-rates.js"></script>
 <script>
   var LOGOS = {
     'JF Insurance': `<img src='data:image/png;base64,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' alt='JF Insurance' style='max-height:126px;max-width:130px;width:auto;height:auto;object-fit:contain;display:block;margin:0 auto;'>`,
@@ -3616,6 +3673,60 @@ document.addEventListener('keydown', function(e) {
     tn.textContent = t; tn.style.display = t ? 'block' : 'none';
   }
 
+  // ── iA CRITICAL ILLNESS RIDER ─────────────────────────────────────────────
+  // Source: iA Critical Illness rate table (Ontario, extracted 2026-12-04), monthly BASE premium before the $5.40 policy fee.
+  // Key: "<term>_<illnesses>" -> "<sex><smoker>_<amount>" -> premiums by age 20..60 (null = not available).
+  // The iA term quotes already include the $5.40 policy fee, so term total + CI base = combined monthly price (fee charged once).
+  // CI_RATES, CI_TERM_MAP, CI_FEE and ciRate() come from ci-rates.js (shared with critical-illness-quotes.html)
+  function ciBaseFor(p) {
+    if (!p.ciOn) return null;
+    return ciRate(CI_TERM_MAP[p.term] + '_' + p.ciIll, p.sex, p.smoke, parseInt(p.ciAmt), p.age);
+  }
+  function ciTermText(term) {
+    return term === 'T30' ? 'to age 75 (iA has no 30-year critical illness term)' : 'for ' + term.slice(1) + ' years, matching your term';
+  }
+  function ciFormToggle() {
+    document.getElementById('ci-fields').style.display = document.getElementById('ci-on').checked ? '' : 'none';
+    ciNote();
+  }
+  function ciNote() {
+    const el = document.getElementById('ci-note');
+    if (!document.getElementById('ci-on').checked) { el.textContent = ''; return; }
+    const term = document.getElementById('term1').value;
+    const p = {
+      age: parseInt(document.getElementById('age1').value) || 0, term,
+      sex: document.querySelector('input[name="sex1"]:checked').value,
+      smoke: document.querySelector('input[name="smoke1"]:checked').value,
+      ciOn: true, ciAmt: document.getElementById('ci-amt').value, ciIll: document.getElementById('ci-ill').value
+    };
+    const base = ciBaseFor(p);
+    if (base === null) {
+      el.className = 'ci-note warn';
+      el.textContent = 'Critical illness is not available for this age, term or amount (ages 20 to 60; Term 20 up to 54, Term 25 up to 49). Your term life quote will still show.';
+    } else {
+      el.className = 'ci-note';
+      el.textContent = 'Runs ' + ciTermText(term) + '. Shown with iA only, with one policy fee.';
+    }
+  }
+  function openCiModal() {
+    const p = lastQuoteParams;
+    document.getElementById('ci-modal-amt').value = p.ciAmt || '50000';
+    document.getElementById('ci-modal-ill').value = p.ciIll || '4';
+    document.getElementById('ci-modal-remove').style.display = p.ciOn ? '' : 'none';
+    document.getElementById('ci-modal').style.display = 'flex';
+  }
+  function closeCiModal() { document.getElementById('ci-modal').style.display = 'none'; }
+  function applyCiModal() {
+    lastQuoteParams.ciOn = true;
+    lastQuoteParams.ciAmt = document.getElementById('ci-modal-amt').value;
+    lastQuoteParams.ciIll = document.getElementById('ci-modal-ill').value;
+    closeCiModal(); clearCompare(); renderQuotes();
+  }
+  function removeCi() {
+    lastQuoteParams.ciOn = false;
+    closeCiModal(); clearCompare(); renderQuotes();
+  }
+
   function getQuotes() {
     const urlBypass = /[?&]sg=1/.test(window.location.href);
     if (urlBypass) { try { localStorage.setItem('wiz_bypass','1'); } catch(e){} }
@@ -3638,7 +3749,9 @@ document.addEventListener('keydown', function(e) {
       if (!phone) { alert('Please enter your phone number to see quotes.'); document.getElementById('lead-phone').focus(); return; }
     }
 
-    lastQuoteParams = { age, face, sex, smoke, term: currentTerm, name, email, phone, pay: (lastQuoteParams.pay || 'm') };
+    const ciOn = document.getElementById('ci-on').checked;
+    lastQuoteParams = { age, face, sex, smoke, term: currentTerm, name, email, phone, pay: (lastQuoteParams.pay || 'm'),
+      ciOn, ciAmt: document.getElementById('ci-amt').value, ciIll: document.getElementById('ci-ill').value };
     document.getElementById('res-coverage').value = face;
     document.getElementById('res-term').value = currentTerm;
     syncPills();
@@ -3673,7 +3786,7 @@ document.addEventListener('keydown', function(e) {
       const fd = new FormData();
       fd.append('name', name || ''); fd.append('email', email || ''); fd.append('_replyto', email || '');
       fd.append('phone', phone || ''); fd.append('age', p.age);
-      fd.append('product', 'Term Life ' + p.term + ' | ' + (p.sex==='f'?'Female':'Male') + ' | ' + (p.smoke==='1'?'Smoker':'Non-smoker'));
+      fd.append('product', 'Term Life ' + p.term + ' | ' + (p.sex==='f'?'Female':'Male') + ' | ' + (p.smoke==='1'?'Smoker':'Non-smoker') + (p.ciOn ? ' | + iA Critical Illness $' + parseInt(p.ciAmt).toLocaleString() + ' (' + p.ciIll + ' illnesses)' : ''));
       fd.append('coverage', '$' + parseInt(p.face).toLocaleString());
       fd.append('_subject', 'New Term Life Quote Request - ' + (name || 'Visitor'));
       fd.append('_gotcha', '');
@@ -3729,7 +3842,8 @@ document.addEventListener('keydown', function(e) {
       chip('Sex', p.sex === 'f' ? 'Female' : 'Male') +
       chip('Smoking', p.smoke === '1' ? 'Smoker' : 'Non-smoker') +
       chip('Coverage', '$' + parseInt(p.face).toLocaleString()) +
-      chip('Payment', p.pay === 'a' ? 'Annually' : 'Monthly');
+      chip('Payment', p.pay === 'a' ? 'Annually' : 'Monthly') +
+      (p.ciOn ? chip('Critical illness', '$' + parseInt(p.ciAmt).toLocaleString() + ' · ' + p.ciIll + ' illnesses (iA)') : '');
 
     const note = document.getElementById('age-filter-notice');
     const results = p.age > TERM_MAX[p.term] ? [] : lookup(p);
@@ -3741,6 +3855,12 @@ document.addEventListener('keydown', function(e) {
 
     const annual = p.pay === 'a';
     const pv = c => annual ? c.annual : c.monthly;
+    const ciBase = ciBaseFor(p);
+    results.forEach(c => {
+      c.isIA = c.name === 'Industrial Alliance';
+      c.ciBase = c.isIA && p.ciOn ? ciBase : null;
+      c.ciTotal = (c.ciBase !== null && c.ciBase !== undefined) ? Math.round((c.monthly + c.ciBase) * 100) / 100 : null;
+    });
     results.sort((a, b) => pv(a) - pv(b));
     document.getElementById('plan-count-label').textContent =
       results.length + ' plan' + (results.length !== 1 ? 's' : '') + ' · Sorted by lowest ' + (annual ? 'annual' : 'monthly') + ' premium';
@@ -3762,13 +3882,29 @@ document.addEventListener('keydown', function(e) {
         </div>
         <div class="tl-plan">${planLine}</div>
         <div class="tl-plan-sub">${termLbl} · $${parseInt(p.face).toLocaleString()} coverage${uw === 'Fully underwritten' ? ' · Fully underwritten' : ''}</div>
-        <div class="tl-price">$${pv(c).toFixed(2)}<span>${annual ? '/year' : '/month'}</span></div>
-        <div class="tl-sub">${isLow ? '✓ Lowest ' + (annual ? 'annual' : 'monthly') + ' price for this profile' : '$' + diff.toFixed(2) + (annual ? '/yr' : '/mo') + ' more than the lowest plan'}</div>
+        ${(c.ciTotal !== null && !annual)
+          ? `<div class="tl-price">$${c.ciTotal.toFixed(2)}<span>/month total</span></div>
+        <div class="tl-sub">Term life alone: $${c.monthly.toFixed(2)}/mo · ${isLow ? '✓ lowest term premium' : '$' + diff.toFixed(2) + '/mo more than the lowest term plan'}</div>
+        <div class="tl-ci">
+          <div class="tl-ci-row"><span>Term life premium</span><b>$${(c.monthly - CI_FEE).toFixed(2)}</b></div>
+          <div class="tl-ci-row"><span>Critical illness · $${parseInt(p.ciAmt).toLocaleString()} · ${p.ciIll} illnesses</span><b>$${c.ciBase.toFixed(2)}</b></div>
+          <div class="tl-ci-row"><span>Policy fee (charged once)</span><b>$${CI_FEE.toFixed(2)}</b></div>
+          <div class="tl-ci-save">Saves $${CI_FEE.toFixed(2)}/month vs buying them separately ($${(c.monthly + c.ciBase + CI_FEE).toFixed(2)})</div>
+        </div>`
+          : `<div class="tl-price">$${pv(c).toFixed(2)}<span>${annual ? '/year' : '/month'}</span></div>
+        <div class="tl-sub">${isLow ? '✓ Lowest ' + (annual ? 'annual' : 'monthly') + ' price for this profile' : '$' + diff.toFixed(2) + (annual ? '/yr' : '/mo') + ' more than the lowest plan'}</div>`}
         <div class="tl-sub2">${annual
           ? 'Annual-payment price (incl. $' + c.annualFee + ' policy fee' + (c.annualApprox ? ', approx.' : '') + ') · Monthly option: <strong>$' + c.monthly.toFixed(2) + '/mo</strong>'
           : (c.annualPlan
-              ? 'Pay once a year instead: <strong>$' + c.annual.toFixed(2) + '/yr</strong> <span style="color:#15803d;">(saves $' + (c.monthlyTotal - c.annual).toFixed(2) + ' vs. 12 monthly payments)</span>'
+              ? ((c.ciTotal !== null ? 'Term life alone, paid once a year: ' : 'Pay once a year instead: ') + '<strong>$' + c.annual.toFixed(2) + '/yr</strong> <span style="color:#15803d;">(saves $' + (c.monthlyTotal - c.annual).toFixed(2) + ' vs. 12 monthly payments)</span>')
               : '12 monthly payments: <strong>$' + c.annual.toFixed(2) + '</strong>')}</div>
+        ${c.isIA ? (p.ciOn
+            ? (c.ciBase === null
+                ? `<div class="tl-ci-warn">Critical illness isn't available for this age, term or amount, so only term life is shown. <button class="tl-ci-link" onclick="openCiModal()">Change</button></div>`
+                : (annual
+                    ? `<div class="tl-ci-warn">Critical illness (${'$' + parseInt(p.ciAmt).toLocaleString()}, ${p.ciIll} illnesses) is $${c.ciBase.toFixed(2)}/month on top. Switch to monthly payment to see the combined total. <button class="tl-ci-link" onclick="openCiModal()">Change or remove</button></div>`
+                    : `<div style="margin:0 0 10px;"><button class="tl-ci-link" onclick="openCiModal()">Change or remove critical illness</button></div>`))
+            : `<div style="margin:0 0 10px;"><button class="tl-ci-link" onclick="openCiModal()">+ Add critical illness</button></div>`) : ''}
         <div class="tl-actions">
           <button class="buy-btn" style="background:#0d1f3c;border:none;color:#fff;" onclick="showContactModal('${c.name}','${c.plan.replace(/'/g,"\\'")}')">Get this plan</button>
           <label class="btn-compare-label"><input type="checkbox" data-id="${c.id}" onchange="handleCompare(this,'${c.id}')"/> Compare</label>
@@ -3849,6 +3985,10 @@ document.addEventListener('keydown', function(e) {
         ['Cost vs. Lowest', c => Math.abs(pv(c) - lowest) < 0.005 ? 'Lowest' : '+$' + (pv(c) - lowest).toFixed(2) + (annual ? '/yr' : '/mo')],
         ['Underwriting', c => c.product ? (LI_UW[c.product] || '—') : '—'],
       ]},
+      ...(p.ciOn ? [{ section: 'Critical illness rider (iA only)', rows: [
+        ['Critical illness', c => !c.isIA ? '—' : (c.ciBase === null ? 'Not available for this profile' : '$' + c.ciBase.toFixed(2) + '/mo · $' + parseInt(p.ciAmt).toLocaleString() + ' · ' + p.ciIll + ' illnesses')],
+        ['Monthly total with critical illness', c => !c.isIA ? '—' : (c.ciTotal === null ? '—' : '$' + c.ciTotal.toFixed(2) + ' (one policy fee)')],
+      ]}] : []),
       { section: 'Applicant', rows: [
         ['Age at Issue', c => p.age + ' years'],
         ['Sex', c => p.sex === 'f' ? 'Female' : 'Male'],

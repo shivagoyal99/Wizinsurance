@@ -3826,7 +3826,7 @@ window.addEventListener('load', function(){ window.scrollTo(0,0); });
 
   // Short notes shown on each quote card
   var CARRIER_NOTES = {
-    'trustone-std':     'Claims: TuGo Assistance · Monthly plans setup fee $50<br>Plan provider: Empire Life',
+    'trustone-std':     'Claims: Trident Global Assistance · Monthly plans setup fee $50<br>Plan provider: Empire Life',
     'jf-vtc':          'Claims: JF Assistance · Monthly plans setup fee $80<br>Plan provider: Old Republic Canada',
     'secure-std':      'Claims: MSH Assistance · Monthly plans setup fee $120<br>Plan provider: Lloyd\'s Underwriters',
     'secure-enh':      'Claims: MSH Assistance · Monthly plans setup fee $120<br>Plan provider: Lloyd\'s Underwriters',
@@ -4181,7 +4181,8 @@ window.addEventListener('load', function(){ window.scrollTo(0,0); });
     if (colIdx === -1) return null;
     const dailyRate = row[colIdx + 1];
     const dedMap = (age >= 71) ? DISC_DED_SENIOR : DISC_DED_YOUNG;
-    const dedFactor = dedMap[deductible] ?? (age >= 71 ? DISC_DED_SENIOR[500] : 1.00);
+    const dedFactor = dedMap[deductible];
+    if (dedFactor === undefined) return null; // never substitute a different deductible
     return dailyRate * Math.min(days, 365) * dedFactor;
   }
 
@@ -4206,7 +4207,9 @@ window.addEventListener('load', function(){ window.scrollTo(0,0); });
     const row = GMS_DAILY.find(r => age <= r[0]);
     if (!row) return null;
     const cols = GMS_COV_COLS;
-    const dedIdx = GMS_DED_IDX[deductible] ?? 0;
+    // GMS offers only $0, $100, $500 and $1,000 deductibles; never substitute another
+    if (GMS_DED_IDX[deductible] === undefined) return null;
+    const dedIdx = GMS_DED_IDX[deductible];
     const colIdx = cols.findIndex(c => c === coverage);
     let dailyRate;
     if (colIdx !== -1) {
@@ -4343,7 +4346,7 @@ window.addEventListener('load', function(){ window.scrollTo(0,0); });
 
     // Deductible validation for ages 80-89
     if (age >= 80) {
-      if (deductible < 500) deductible = 500; // minimum $500 for 80+
+      if (deductible < 500) deductible = 500; // minimum $500 for 80+ (confirmed on Secure Travel's live quote)
     }
 
     // Plan 1 = no pre-existing (col offset +1), Plan 2 = pre-existing (col offset +2)
@@ -4385,54 +4388,44 @@ window.addEventListener('load', function(){ window.scrollTo(0,0); });
     return insureCanadaPrice(age, coverage, days, isEnhanced, preexisting, deductible);
   }
 
-  // ── TRAVELANCE EXACT RATE TABLES (Old Republic Insurance) ───────────────────
-  // Annual base premiums at $0 deductible, 365-day policy, single adult
-  // Format: [maxAge, essential_100k, premier_100k]
-  // $150K available for Essential plan only (ratio derived from age-40 and age-60 data)
-  var TRAVELANCE_ANNUAL_100K = [
-    [54, 1230.05, 1660.75],
-    [59, 1328.60, 1715.50],
-    [64, 1616.95, 2317.75],
-    [69, 1996.55, 3029.50],
-    [74, 2887.15, 5080.80],
-    [79, 4686.60, 6161.20],
-    [85, 6248.80, 7128.45],
-  ];
-  // Deductible discounts — verified against Travelance rate sheet
-  // $1,000 ded: -30% for ages <60, -20% for ages 60-85
+  // ── TRAVELANCE EXACT RATE TABLES (Old Republic Insurance, Jan 2026) ─────────
+  // Source: Travelance VTC001 Rate Chart (Jan 2026), daily rates, $0 deductible.
+  // Row format: [maxAge, essential, premier]. Annual (365-day) rates on the sheet = daily x 365 (verified).
+  // $150K is offered up to age 69 only. Min 7 days, max 558 days per policy.
+  var TRAVELANCE_DAILY = {
+    25000: [
+      [25, 1.84, 2.64], [39, 2.10, 2.84], [54, 2.44, 3.22], [59, 2.70, 3.29], [64, 3.32, 5.30],
+      [69, 3.94, 6.11], [74, 6.12, 10.50], [79, 8.56, 12.10], [85, 13.16, 17.72],
+    ],
+    50000: [
+      [25, 1.89, 2.69], [39, 2.20, 2.96], [54, 2.59, 3.29], [59, 2.80, 3.36], [64, 3.53, 5.44],
+      [69, 4.12, 6.64], [74, 6.56, 11.13], [79, 9.92, 13.02], [85, 14.84, 19.42],
+    ],
+    100000: [
+      [25, 2.55, 3.41], [39, 3.11, 4.25], [54, 3.37, 4.55], [59, 3.64, 4.70], [64, 4.43, 6.35],
+      [69, 5.47, 8.30], [74, 7.91, 13.92], [79, 12.84, 16.88], [85, 17.12, 19.53],
+    ],
+    150000: [
+      [25, 3.32, 4.52], [39, 4.13, 5.59], [54, 4.47, 6.78], [59, 4.81, 7.46], [64, 6.51, 9.86],
+      [69, 7.22, 10.93],
+    ],
+  };
+  // Deductible discounts from the rate sheet: $1,000 is -30% for ages 0-59 and -20% for ages 60-85
   var TRAVELANCE_DED_YOUNG = { 0: 0, 250: 0.10, 500: 0.15, 1000: 0.30, 5000: 0.30, 10000: 0.45 };
   var TRAVELANCE_DED_OLD   = { 0: 0, 250: 0.10, 500: 0.15, 1000: 0.20, 5000: 0.30, 10000: 0.45 };
 
   function travelancePrice(age, coverage, days, isPremier, deductible) {
     if (age > 85) return null;
-    // Premier plan: only $100K data available; Essential: $100K or $150K
-    if (isPremier && coverage !== 100000) return null;
-    if (!isPremier && coverage !== 100000 && coverage !== 150000) return null;
-    const row = TRAVELANCE_ANNUAL_100K.find(r => age <= r[0]);
-    if (!row) return null;
-    // Base annual rate at $0 deductible, $100K coverage
-    let annualBase = isPremier ? row[2] : row[1];
-    // Apply $150K coverage ratio for Essential plan (derived from known data points)
-    // Age ≤54 ratio ≈ 1631.55/1230.05 = 1.3264; age 60-64 ratio ≈ 2376.15/1616.95 = 1.4695
-    if (!isPremier && coverage === 150000) {
-      const ratio54 = 1631.55 / 1230.05;
-      const ratio64 = 2376.15 / 1616.95;
-      let ratio;
-      if (age <= 54) ratio = ratio54;
-      else if (age >= 60) ratio = ratio64;
-      else {
-        const frac = (age - 54) / 6;  // ages 55-59 → interpolate
-        ratio = ratio54 + frac * (ratio64 - ratio54);
-      }
-      annualBase *= ratio;
-    }
-    // Prorate for non-365-day policies using daily rate
-    const daily = annualBase / 365;
-    const raw = daily * days;
-    // Apply deductible discount
+    if (days < 7 || days > 558) return null;
+    const table = TRAVELANCE_DAILY[coverage];
+    if (!table) return null;   // coverage not on the rate sheet: never estimate
+    const row = table.find(r => age <= r[0]);
+    if (!row) return null;     // e.g. $150K is not offered at age 70+
+    const daily = isPremier ? row[2] : row[1];
     const discTable = age >= 60 ? TRAVELANCE_DED_OLD : TRAVELANCE_DED_YOUNG;
-    const disc = discTable[deductible] ?? 0;
-    return raw * (1 - disc);
+    const disc = discTable[deductible];
+    if (disc === undefined) return null;
+    return daily * days * (1 - disc);
   }
 
 
@@ -4504,7 +4497,7 @@ window.addEventListener('load', function(){ window.scrollTo(0,0); });
 
 
   // ── JF INSURANCE EXACT RATE TABLES (Effective March 01, 2026) ────────────────
-  // JF VTC (Old Republic) & JF Royal (Berkley) share identical rate tables
+  // JF VTC (Old Republic). Note: JF Royal (Berkley) pre-existing rates differ for ages 41+, so these tables are VTC only
   // Coverage columns: $10k, $15k, $25k, $50k, $100k, $150k, $200k, $300k
   // Schedule 1 = WITH pre-existing conditions
   // Schedule 2 = WITHOUT pre-existing conditions (also used for ages 86+)
@@ -4563,13 +4556,19 @@ window.addEventListener('load', function(){ window.scrollTo(0,0); });
     }
     if (dailyRate == null) return null;
 
-    // Deductible discount
-    let disc = JF_DED_DISC[deductible];
-    if (disc === undefined) {
-      // Find closest valid discount
-      const validDeds = Object.keys(JF_DED_DISC).map(Number);
-      const closest = validDeds.reduce((a, b) => Math.abs(b - deductible) < Math.abs(a - deductible) ? b : a);
-      disc = JF_DED_DISC[closest] || 0;
+    // Age 86+: Schedule 2 rates already include the fixed $500 deductible; no further discount applies
+    if (age >= 86) return dailyRate * days;
+
+    // Deductible discount (JF brochure, effective March 1, 2026)
+    let disc;
+    if (deductible === 2500) {
+      // $2,500 "disappearing" deductible exists only on the $25,000 (30%) and $50,000 (20%) limits
+      if (coverage === 25000) disc = 0.30;
+      else if (coverage === 50000) disc = 0.20;
+      else return null;
+    } else {
+      disc = JF_DED_DISC[deductible];
+      if (disc === undefined) return null; // never substitute a nearby deductible
     }
     return dailyRate * days * (1 - disc);
   }
@@ -4858,6 +4857,8 @@ window.addEventListener('load', function(){ window.scrollTo(0,0); });
         if (c.id === 'tugo-std' && age1 > 80) return false;
         // Hide no-pre-ex plans when user wants pre-existing coverage
         if (preexisting && NO_PRE_EX_CARRIERS.includes(c.id)) return false;
+        // Travelance Premier: pre-existing coverage not included at ages 80-85
+        if (preexisting && c.id === 'travelance-pre' && age1 >= 80) return false;
         return !supported || supported.includes(deductible);
       });
     const allResults = carriers
@@ -5341,14 +5342,14 @@ window.addEventListener('load', function(){ window.scrollTo(0,0); });
       hospitalization:      'Covered',
       physician:            'Up to Policy Limit',
       medicalCare:          'Up to Policy Limit',
-      walkIn:               'Covered (only for Medical Emergencies)',
+      walkIn:               'Covered (incl. minor sickness & virtual visits)',
       followUp:             'Up to 30 days',
       lab:                  'Covered',
       prescriptions:        '30-day supply',
-      dentalPain:           '—',
-      dentalRepair:         '$5,000',
+      dentalPain:           '$5,000 (infection or injury to the mouth)',
+      dentalRepair:         'Included in dental benefit (max $5,000)',
       preExisting:          'Covered if selected',
-      stabilityPeriod:      '365 days',
+      stabilityPeriod:      '365 days stable: standard rate · 180 days stable: +11% rate · 90 days stable: +25% rate',
       stability180:         '+11% rate',
       stability90:          '+25% rate',
       returnHome:           '$25,000',
@@ -5365,23 +5366,28 @@ window.addEventListener('load', function(){ window.scrollTo(0,0); });
       psychiatric:          '—',
       sideTrips:            'Within Canada Only',
       bedsideCompanion:     '$2,000 + $100/day',
-      hospitalExpenses:     '$2,000',
-      childCare:            '$3,500',
+      hospitalExpenses:     '$100/day (delayed return or relative at bedside) · in-hospital extras up to $2,000',
+      childCare:            'Return $3,500 · escort $3,000',
       returnDependents:     '$3,500',
       escortDependents:     '$3,000',
       returnVehicle:        '—',
       tripBreak:            'Only Layover',
-      transitCoverage:      '—',
-      accidentalDeath:      'Up to the Coverage Amount (Flight/Travel)',
+      transitCoverage:      'Direct transit & layovers only',
+      accidentalDeath:      'Optional add-on only (not in base plan)',
       doubleDismemberment:  '—',
       singleDismemberment:  '—',
-      flightAccident:       'Up to the Coverage Amount',
+      flightAccident:       '—',
       waitingPeriodGap:     '5 days',
       waitingPeriodLanding: '5 days',
       waitingPeriodNoGap:   'No wait',
+      waitingPeriodWithin30: '5 days (if bought after arrival)',
+      waitingPeriodAfter30: '5 days (if bought after arrival)',
+      sideTripsOutside:     'Not covered (direct transit & layovers only)',
+      sideTripsOrigin:      'Not covered',
+      preExistingNote:      'Available to age 79 only; applicants 80+ must buy the plan without pre-existing coverage. For diabetics, heart or stroke treatment is excluded unless listed as covered on the policy receipt.',
       sportsInjuries:       'Not for Hazardous Sports',
       monthly:              'Yes',
-      monthlyUpfront:       "2 months' + $50/person",
+      monthlyUpfront:       "2 months' premium + $50 set-up fee",
       claimOccurs:          'Full year payable',
       diabetesRate:         '+15%',
       cancerRate:           '+18.75%',
@@ -5564,7 +5570,7 @@ window.addEventListener('load', function(){ window.scrollTo(0,0); });
       physician:            'Up to Selected Coverage',
       medicalCare:          'Up to Selected Coverage',
       walkIn:               'Emergency Only',
-      followUp:             'Up to 3 follow-up visits (pre-approval)',
+      followUp:             'Up to $1,000 (pre-approval)',
       lab:                  'Included (MRI/CT pre-approval)',
       prescriptions:        '30-day supply, up to $500/prescription',
       dentalPain:           'Up to $300',
@@ -5590,9 +5596,9 @@ window.addEventListener('load', function(){ window.scrollTo(0,0); });
       returnVehicle:        '—',
       tripBreak:            '—',
       transitCoverage:      'Covered (departure from country of origin)',
-      accidentalDeath:      'Up to $50,000',
-      doubleDismemberment:  'Up to $50,000',
-      singleDismemberment:  'Up to $25,000',
+      accidentalDeath:      'Up to $100,000',
+      doubleDismemberment:  'Up to $100,000',
+      singleDismemberment:  'Up to $50,000',
       flightAccident:       'Up to $50,000',
       waitingPeriodGap:     '48 hrs (purchased ≤30 days after arrival) · 8 days (>30 days)',
       waitingPeriodLanding: '48 hrs (purchased ≤30 days after arrival) · 8 days (>30 days)',
@@ -5662,7 +5668,7 @@ window.addEventListener('load', function(){ window.scrollTo(0,0); });
       physician:            'Up to Selected Coverage',
       medicalCare:          'Up to Selected Coverage',
       walkIn:               'Emergency Only',
-      followUp:             'Up to 3 follow-up visits (pre-approval)',
+      followUp:             'Up to $1,000 (pre-approval)',
       lab:                  'Included (MRI/CT pre-approval)',
       prescriptions:        '30-day supply, up to $1,000/prescription',
       dentalPain:           'Up to $500',
@@ -5672,7 +5678,7 @@ window.addEventListener('load', function(){ window.scrollTo(0,0); });
       returnHome:           'Economy airfare to country of origin',
       repatriation:         'Up to $10,000',
       cremation:            'Up to $5,000',
-      privateDutyNurse:     'Included',
+      privateDutyNurse:     'Up to $5,000',
       medicalAppliances:    'Up to $5,000',
       chiro:                'Up to $500 per practitioner',
       maternity:            '—',
@@ -5682,15 +5688,17 @@ window.addEventListener('load', function(){ window.scrollTo(0,0); });
       vaccines:             '—',
       psychiatric:          'Up to $500 per practitioner',
       sideTrips:            'Up to 30 days per visit (min 51% in Canada)',
-      bedsideCompanion:     '$3,000 for round-trip airfare',
+      bedsideCompanion:     'Round-trip airfare + $150/day, max $3,000',
+      mealsAccom:           '$150/day, max $3,000',
+      excessBaggage:        '$500',
       hospitalExpenses:     '$50/day, max $500 (hospital allowance)',
       childCare:            'Economy airfare incl. escort (return of dependents)',
       returnVehicle:        '—',
       tripBreak:            '—',
       transitCoverage:      'Covered (departure from country of origin)',
-      accidentalDeath:      'Up to $50,000',
-      doubleDismemberment:  'Up to $50,000',
-      singleDismemberment:  'Up to $25,000',
+      accidentalDeath:      'Up to $100,000',
+      doubleDismemberment:  'Up to $100,000',
+      singleDismemberment:  'Up to $50,000',
       flightAccident:       'Up to $50,000',
       waitingPeriodGap:     '48 hrs (purchased ≤30 days after arrival) · 8 days (>30 days)',
       waitingPeriodLanding: '48 hrs (purchased ≤30 days after arrival) · 8 days (>30 days)',
@@ -5877,9 +5885,9 @@ window.addEventListener('load', function(){ window.scrollTo(0,0); });
       vaccines:             '—',
       psychiatric:          '—',
       sideTrips:            'Up to 45 days outside Canada',
-      bedsideCompanion:     'Airfare + $150/day, max $3,000',
-      hospitalExpenses:     '$150/day, max $3,000',
-      childCare:            'Covered',
+      bedsideCompanion:     'Round-trip airfare + $3,000 expenses',
+      hospitalExpenses:     'Meals & accommodation $3,000 (incl. child care) · incidentals $500',
+      childCare:            'Included',
       returnVehicle:        '—',
       tripBreak:            '—',
       transitCoverage:      'Covered',
@@ -5962,7 +5970,7 @@ window.addEventListener('load', function(){ window.scrollTo(0,0); });
       dentalPain:           '$600',
       dentalRepair:         '$5,000',
       preExisting:          'Available, if selected',
-      stabilityPeriod:      '180 days (age ≤79) · Not covered (age 80–84)',
+      stabilityPeriod:      '180 days stable (age ≤79; age 70–79 excludes heart, brain & lung conditions) · Not covered (age 80–85)',
       returnHome:           'Included',
       repatriation:         'Up to $16,000',
       cremation:            '$6,000',
@@ -5976,16 +5984,16 @@ window.addEventListener('load', function(){ window.scrollTo(0,0); });
       vaccines:             '—',
       psychiatric:          '—',
       sideTrips:            'Up to 45 days outside Canada',
-      bedsideCompanion:     'Airfare + up to $5,000',
-      hospitalExpenses:     'Up to $5,000',
-      childCare:            'Covered',
+      bedsideCompanion:     'Round-trip airfare + $5,000 expenses',
+      hospitalExpenses:     'Meals & accommodation $5,000 (incl. child care) · incidentals $800',
+      childCare:            'Included',
       returnVehicle:        '—',
       tripBreak:            '—',
       transitCoverage:      'Covered',
-      accidentalDeath:      '$100,000',
+      accidentalDeath:      'Up to plan limit, max $100,000',
       doubleDismemberment:  '—',
       singleDismemberment:  '—',
-      flightAccident:       '$100,000',
+      flightAccident:       'Included in accidental death benefit',
       waitingPeriodGap:     '48 hrs (gap < 30 days) · 7 days (gap > 30 days)',
       waitingPeriodLanding: '48 hrs (gap < 30 days) · 7 days (gap > 30 days)',
       sportsInjuries:       'Non-hazardous only',
@@ -6699,14 +6707,14 @@ window.addEventListener('load', function(){ window.scrollTo(0,0); });
       html += sectionWithNote('Hospital & Emergency', [
         row((isInsureEnh ? 'Semi-private room' : 'Ward room') + ', physician, ambulance, lab, X-rays', 'Covered'),
         row('Maple Virtual Care (24/7 virtual doctor)', 'Included'),
-        row('Private duty nurse', isInsureEnh ? (data.privateDutyNurse || 'Included') : (data.privateDutyNurse || '$5,000')),
+        row('Private duty nurse', isInsureEnh ? (data.privateDutyNurse || '$5,000') : (data.privateDutyNurse || '$5,000')),
         row('Medical appliances', data.medicalAppliances || '$5,000'),
       ], 'Up to your selected coverage, when medically necessary. Maple Virtual Care connects you with <strong class="psm2-hl">Canadian-licensed GPs 24/7</strong> through MSH International.');
 
       // 4. Prescriptions & Follow-Up
       html += sectionWithNote('Prescriptions & Follow-Up', [
         row('Prescription drugs (per 30-day supply)', data.prescriptions || '$500'),
-        row('Follow-up visits (post-emergency)', data.followUp || 'Up to 3 visits'),
+        row('Follow-up visits (post-emergency)', data.followUp || 'Up to $1,000'),
       ], 'Follow-up must be <strong class="psm2-hl">pre-approved by MSH Assistance</strong> and directly related to your emergency.');
 
       // 5. Dental & Paramedical
@@ -6718,7 +6726,7 @@ window.addEventListener('load', function(){ window.scrollTo(0,0); });
 
       // 6. AD&D & Final Expenses
       html += sectionWithNote('AD&D & Final Expenses', [
-        row('Accidental death & dismemberment', data.adnd || '$50,000'),
+        row('Accidental death & dismemberment', data.adnd || data.accidentalDeath || '$100,000'),
         row('Flight accident', data.flightAccident || '$50,000'),
         row('Return of remains', data.returnOfRemains || '$5,000'),
         row('Cremation or burial', data.cremation || '$2,500'),
@@ -6727,8 +6735,8 @@ window.addEventListener('load', function(){ window.scrollTo(0,0); });
       // 7. Family, Travel & Side Trips (Enhanced-only extras)
       if (isInsureEnh) {
         html += sectionWithNote('Family, Travel & Side Trips', [
-          row('Transportation to bedside', data.bedsideTravel || '$3,000 round-trip airfare'),
-          row('Meals & accommodation', data.mealsAccom || 'Up to $3,000'),
+          row('Transportation to bedside', data.bedsideTravel || data.bedsideCompanion || 'Round-trip airfare + $150/day, max $3,000'),
+          row('Meals & accommodation', data.mealsAccom || '$150/day, max $3,000'),
           row('Hospital allowance', data.hospitalAllowance || '$50/day, max $500'),
           row('Return & escort of children', data.returnChildren || 'Included via economy airfare'),
           row('Excess baggage return', data.excessBaggage || '$500'),
@@ -6777,8 +6785,7 @@ window.addEventListener('load', function(){ window.scrollTo(0,0); });
       // 3. Hospital & Emergency
       html += sectionWithNote('Hospital & Emergency', [
         row((isSecEnh ? 'Semi-private room' : 'Ward room') + ', physician, ambulance, lab, X-rays', 'Up to selected coverage'),
-        row('Recurrent condition (per emergency)', data.recurrentCondition || '$25,000'),
-      ], '<strong class="psm2-hl">Recurrent condition</strong> only on policies covering stable pre-existing conditions. Certain diagnostics require <strong class="psm2-hl">prior approval</strong>.');
+      ].concat(isSecEnh ? [row('Recurrent condition (per condition)', data.recurrentCondition || '$25,000')] : []), (isSecEnh ? '<strong class="psm2-hl">Recurrent condition</strong> (Enhanced only) applies to a condition first diagnosed and treated under a Secure Travel policy in the same policy year, with no gap in coverage, and stable. ' : '') + 'Certain diagnostics require <strong class="psm2-hl">prior approval</strong>.');
 
       // 4. Prescriptions & Follow-Up
       html += sectionWithNote('Prescriptions & Follow-Up', [
@@ -6797,7 +6804,7 @@ window.addEventListener('load', function(){ window.scrollTo(0,0); });
 
       // 6. AD&D & Final Expenses
       html += sectionWithNote('AD&D & Final Expenses', [
-        row('Accidental death & dismemberment', data.adnd || '$50,000'),
+        row('Accidental death & dismemberment', data.adnd || data.accidentalDeath || '$100,000'),
         row('Flight accident', data.flightAccident || '$50,000'),
         row('Return of remains', data.returnOfRemains || '$5,000'),
         row('Cremation / burial', data.cremation || '$2,500'),
@@ -7662,7 +7669,7 @@ window.addEventListener('load', function(){ window.scrollTo(0,0); });
       : carrierId.startsWith('manulife-')
       ? 'Important: This is a Summary of Benefits for the Manulife Visitors to Canada ' + (carrierId === 'manulife-enh' ? 'Enhanced' : carrierId === 'manulife-basic' ? 'Basic' : 'Standard') + ' Plan. Coverage is subject to eligibility, deductible, exclusions, prior-approval requirements, policy conditions and the selected coverage amount. Please refer to the <a href="' + (pdfUrl || '#') + '" target="_blank">Policy Wording</a> for complete contractual details.'
       : 'Important: This is a Summary of Benefits. Coverage is subject to eligibility, deductible, exclusions, policy conditions and the selected coverage amount. Please refer to the <a href="' + (pdfUrl || '#') + '" target="_blank">Policy Wording</a> for complete contractual details.';
-    html += '<div class="psm2-legal">Claims cannot exceed the selected coverage amount. For couple coverage, the selected amount applies to each insured person separately — it is not combined or shared, and cannot be transferred from one person to the other.<br><br>' + legalSecondLine + '</div>';
+    html += '<div class="psm2-legal">Claims cannot exceed the selected coverage amount.<br><br>' + legalSecondLine + '</div>';
 
     // 12. Underwriter
     var CARRIER_LOGOS = {
@@ -7838,31 +7845,31 @@ function showToast(msg) {
         { label: 'Physician / Surgeon Services', value: 'Up to Policy Limit' },
         { label: 'Medical Care (Emergencies)', value: 'Up to Policy Limit' },
         { label: 'Walk-in Clinic Visits', value: 'Covered (Medical Emergencies only)' },
-        { label: 'Follow Up Treatment', value: 'Covered' },
+        { label: 'Follow Up Treatment', value: 'Up to 30 days after the emergency ends (physician order)' },
         { label: 'Lab Diagnostics / X-Ray', value: 'Covered (may require pre-approval)' },
         { label: 'Prescriptions (Emergencies)', value: '30-day supply' },
-        { label: 'Dental Pain Relief', value: 'Not Covered' },
-        { label: 'Dental Repair (Emergency)', value: 'Up to $5,000' },
-        { label: 'Home Return (Medical Emergency)', value: 'Included' },
+        { label: 'Dental Pain Relief', value: 'Up to $5,000 (infection or injury to the mouth)' },
+        { label: 'Dental Repair (Emergency)', value: 'Included in dental benefit (max $5,000)' },
+        { label: 'Home Return (Medical Emergency)', value: 'Up to $25,000 (pre-approved)' },
         { label: 'Repatriation of Remains', value: 'Up to $10,000' },
         { label: 'Cremation / Burial', value: 'Up to $4,000' },
         { label: 'Pre-existing Medical Conditions', value: 'Available, if Selected' },
-        { label: 'Stability Period', value: '365 Days' },
+        { label: 'Stability Period', value: '365 days (90- and 180-day options at higher rates)' },
         { label: 'Private Duty Nurse / Medical Attendant', value: 'Up to $10,000' },
         { label: 'Medical Appliances (Rental/Purchase)', value: 'Up to $5,000' },
         { label: 'Side-Trips Benefit', value: 'Within Canada only' },
         { label: 'Waiting Period (Gap in Coverage)', value: '5 Days' },
         { label: 'Waiting Period (After Landing)', value: '5 Days' },
         { label: 'Chiro / Physio / Osteopath / Podiatrist', value: '50% of cost, up to $2,000 combined' },
-        { label: 'Accidental Death', value: 'Not Covered' },
+        { label: 'Accidental Death', value: 'Optional add-on only (not in base plan)' },
         { label: 'Double Dismemberment', value: 'Not Covered' },
         { label: 'Single Dismemberment', value: 'Not Covered' },
         { label: 'Bedside Companion Transportation', value: 'Airfare up to $2,000' },
-        { label: 'Hospital Expenses (Meals/Accommodation)', value: '$100 per day' },
-        { label: 'Child Care / Escort Expenses', value: 'Up to $3,500' },
+        { label: 'Hospital Expenses (Meals/Accommodation)', value: '$100/day (delayed return or relative) · in-hospital extras up to $2,000' },
+        { label: 'Child Care / Escort Expenses', value: 'Return $3,500 · escort $3,000' },
         { label: 'Return of a Vehicle', value: 'Not Covered' },
         { label: 'Sports Injuries', value: 'Not for Hazardous Sports' },
-        { label: 'Flight / Travel Accidents', value: 'Up to Coverage Amount' },
+        { label: 'Flight / Travel Accidents', value: 'Not Covered' },
         { label: 'Trip-Break Benefit', value: 'Layover only' },
         { label: 'Coverage during Transit', value: 'Included' },
         { label: 'Claim Management', value: 'Trident Global Assistance' },
@@ -7872,11 +7879,11 @@ function showToast(msg) {
       note: '*Important notice: 15% surcharge for Diabetes, Heart, and Stroke patients. 18.75% surcharge for Cancer patients. Not Ideal for both Diabetes and Heart or Stroke Patients.',
       link: '',
       accordion: {
-        eligibility: `<p><strong>To be eligible, you must:</strong></p><ul><li>Not be eligible for a Government Health Insurance Plan</li><li>Be a visitor to Canada, or Canadian citizen/permanent resident returning to reside in Canada</li><li>Be at least 15 days old and under 90 years of age</li><li>Not be travelling against physician advice; no terminal prognosis received</li><li>Not experiencing new or undiagnosed symptoms</li><li>Not residing in a nursing home, convalescent home, or home for the aged</li><li>Not require assistance with daily living (bathing, eating, medication, mobility)</li></ul><p><strong>Not eligible if, in the 12 months prior to effective date, you have:</strong></p><ul><li>Been prescribed home oxygen or prednisone for a lung/heart condition</li><li>Had pulmonary fibrosis or cystic fibrosis</li><li>Used nitroglycerine for angina or had heart ejection fraction &lt;40%</li><li>Had any unrepaired aneurysm</li><li>Been hospitalized for a sickness (within 6 months)</li></ul><p><strong>Pre-existing Condition Surcharges:</strong></p><ul><li>15% surcharge: heart, stroke, or diabetes history</li><li>18.75% surcharge: cancer history</li><li>10% surcharge: respiratory condition history</li><li>Not eligible: applicants declaring BOTH diabetes AND heart/stroke</li><li>Not covered for ages 80+; max $100,000. Ages 86–89 require a $500 deductible</li></ul><p><strong>Waiting Period:</strong> 5 days if purchased after arrival in Canada. Waived if covered continuously by another Canadian travel insurance policy.</p>`,
-        makeClaim: `<p><strong>In an emergency, notify Trident Global Assistance within 24 hours:</strong></p><ul><li>Canada &amp; USA (Toll-Free): <strong>1-833-370-8777</strong></li><li>International (Collect): <strong>416-814-7615</strong></li><li>Email: <strong>claims@tridentassistance.com</strong></li><li>Mail: Trident Global Assistance, 21 Four Seasons Place, Etobicoke, ON M9B 0A6</li></ul><p>Failure to notify within 24 hours of hospitalization will reduce your payable benefits.</p><p><strong>Required Claim Documents (submit within 90 days):</strong></p><ul><li>Completed claim form (provided by Trident upon notification)</li><li>Original itemized bills: patient name, diagnosis, dates, provider name &amp; address</li><li>Proof of payment for all expenses paid</li><li>Proof of travel dates</li><li>Historical medical records from your home country physician may be required</li></ul><p>Incomplete proof or authorization forms will delay assessment. Direct billing to hospitals is arranged wherever possible.</p>`,
-        refund: `<p><strong>Cancellation Fees:</strong></p><ul><li>Early Cancellation Fee: <strong>$50</strong></li><li>Monthly Set-Up Fee: <strong>$50 per person</strong></li><li>Super Visa Cancellation: <strong>$250/person</strong> (before effective date)</li><li>Super Visa with IRCC Denied Letter: <strong>$0</strong> (before effective date)</li><li>Visitor's Insurance Cancellation: <strong>$50</strong> (before effective date)</li><li>Visitor's Insurance with Denied Letter: <strong>$0</strong> (before effective date)</li></ul><p><strong>Full Refunds Available For:</strong></p><ul><li>Early departure from Canada — boarding pass required as proof</li><li>Trip cancellation due to medical unfitness — proof of medical emergency required</li><li>Coverage under a Canadian Government Health Insurance Plan — proof of provincial coverage required</li><li>Travel/Super Visa Denial — proof of IRCC rejection required</li></ul><p><strong>Important:</strong> No refund if a claim is paid, pending, or declined. You may withdraw a claim to apply for a refund upon payment of a <strong>$200 administrative charge</strong>. Minimum refund amount is $20. Refunds calculated from date the request is received.</p>`,
-        exclusions: `<p><strong>Not covered for:</strong></p><ul><li>Pre-existing conditions not stable within the 365-day stability period</li><li>Travelling against physician advice or terminal illness</li><li>New symptoms during the 5-day waiting period</li><li>Pregnancy complications (unless emergency); elective/cosmetic surgery; childbirth</li><li>Mental/emotional disorders unless hospitalized</li><li>Alcohol abuse, drug abuse, self-inflicted injuries, criminal acts</li><li>High-risk activities: rock/mountain climbing, skydiving, bungee jumping, motor racing, paragliding</li><li>War, terrorism, radioactive contamination or nuclear weapons</li><li>Treatment in country of origin; ongoing/chronic condition management</li><li>Cardiac catheterization, angioplasty, or cardiovascular surgery unless pre-approved or emergency admission</li><li>MRI, CAT scans, ultrasounds, or biopsies unless pre-approved</li><li>General check-ups, preventative care, vaccines, rehabilitation</li><li>Cataract surgery, routine eye check-ups</li><li>Hearing devices, eyeglasses, contact lenses, or prosthetic teeth/limbs</li></ul><p>Review page 4 of the Policy Wording for the complete exclusions list.</p>`,
-        faq: `<p><strong>Q: Are pre-existing conditions covered?</strong><br>A: Yes, if stable during the 365-day stability period before your effective date. Surcharges: 15% for diabetes/heart/stroke, 18.75% for cancer, 10% for respiratory conditions.</p><p><strong>Q: What if I have both diabetes and heart/stroke conditions?</strong><br>A: The system will refuse to cover any conditions. These applicants are not eligible for pre-existing coverage.</p><p><strong>Q: What is the waiting period?</strong><br>A: 5 days if purchased after arrival in Canada. Waived if continuously covered by another Canadian travel insurance policy with no gap.</p><p><strong>Q: What happens if I don't call Trident within 24 hours of hospitalization?</strong><br>A: Your payable benefits will be reduced. Always call 1-833-370-8777 immediately in any emergency.</p><p><strong>Q: Can I get a refund if my Super Visa is denied?</strong><br>A: Yes — full refund with no cancellation fee, provided you supply the IRCC denial letter before the effective date.</p><p><strong>Q: Can family members be covered on the same policy?</strong><br>A: Yes, spouses and dependent children can be added with the same effective and expiry dates.</p>`,
+        eligibility: `<p><strong>To be eligible, you must:</strong></p><ul><li>Not be eligible for a Government Health Insurance Plan</li><li>Be a visitor to Canada, or Canadian citizen/permanent resident returning to reside in Canada</li><li>Be at least 15 days old and under 90 years of age</li><li>Not be travelling against physician advice; no terminal prognosis received</li><li>Not experiencing new or undiagnosed symptoms</li><li>Not residing in a nursing home, convalescent home, or home for the aged</li><li>Not require assistance with daily living (bathing, eating, medication, mobility)</li><li>No bone marrow, stem cell or organ transplant (cornea excepted)</li><li>No treatment in the past 3 years for aplastic, hemolytic or sickle cell anemia, or anemia needing transfusions</li></ul><p><strong>Not eligible if, in the 12 months prior to effective date, you have:</strong></p><ul><li>Been prescribed home oxygen or prednisone for a lung/heart condition</li><li>Had pulmonary fibrosis or cystic fibrosis</li><li>Used nitroglycerine for angina or had heart ejection fraction &lt;40%</li><li>Had any unrepaired aneurysm</li><li>Been hospitalized for a sickness (within 6 months)</li></ul><p><strong>Pre-existing Condition Surcharges:</strong></p><ul><li>15% surcharge: heart, stroke, or diabetes history</li><li>18.75% surcharge: cancer history</li><li>10% surcharge: respiratory condition history</li><li>Not eligible: applicants declaring BOTH diabetes AND heart/stroke</li><li>Not covered for ages 80+; max $100,000. Ages 86–89 require a $500 deductible</li></ul><p><strong>Waiting Period:</strong> 5 days if purchased after arrival in Canada. Waived if covered continuously by another Canadian travel insurance policy.</p>`,
+        makeClaim: `<p><strong>In an emergency, notify Trident Global Assistance within 24 hours:</strong></p><ul><li>Canada &amp; USA (Toll-Free): <strong>1-833-370-8777</strong></li><li>International (Collect): <strong>416-814-7615</strong></li><li>Email: <strong>claims@tridentassistance.com</strong></li><li>Mail: Trident Global Assistance, 21 Four Seasons Place, Etobicoke, ON M9B 0A6</li></ul><p>Failure to contact Trident within the first <strong>48 hours</strong> of an emergency or hospitalization reduces individual benefit maximums by <strong>20%</strong>, and limits the coverage to <strong>$25,000</strong> if you bought $50,000 or more (unless your condition prevented you from calling).</p><p><strong>Required Claim Documents (submit within 90 days):</strong></p><ul><li>Completed claim form (provided by Trident upon notification)</li><li>Original itemized bills: patient name, diagnosis, dates, provider name &amp; address</li><li>Proof of payment for all expenses paid</li><li>Proof of travel dates</li><li>Historical medical records from your home country physician may be required</li></ul><p>Incomplete proof or authorization forms will delay assessment. Direct billing to hospitals is arranged wherever possible.</p>`,
+        refund: `<p><strong>Cancellation Fees:</strong></p><ul><li>Early Cancellation Fee: <strong>$50</strong></li><li>Monthly plan set-up fee: <strong>$50</strong> (non-refundable); declined card payment: <strong>$25</strong></li><li>Super Visa cancellation before arrival without a refusal letter: <strong>$250</strong></li><li>Super Visa with IRCC denial letter provided before the effective date: premium refunded without short-rate penalty</li><li>Change of effective date after the contract has started: <strong>$50</strong> (within 2 months) or <strong>$100</strong></li></ul><p><strong>Refunds:</strong></p><ul><li>Full refund of premium and fees if the contract is returned within <strong>10 days</strong> of receipt (10-day free look)</li><li>Unused premium (less a short-rate penalty and administrative fees) if you leave Canada early, the Super Visa requirements are not met, or immigration/work-permit coverage is no longer required</li><li>Refund requests can be backdated up to 2 months at the insurer's discretion</li></ul><p><strong>Important:</strong> No refund if a claim is paid, pending, or declined. You may withdraw a claim to apply for a refund upon payment of a <strong>$200 administrative charge</strong>. Minimum refund amount is $20. Refunds calculated from date the request is received.</p>`,
+        exclusions: `<p><strong>Not covered for:</strong></p><ul><li>Pre-existing conditions not stable for the stability period on your policy receipt (90, 180 or 365 days)</li><li>Travelling against physician advice or terminal illness</li><li>New symptoms during the 5-day waiting period</li><li>Childbirth, miscarriage, pregnancy complications and routine prenatal care; elective/cosmetic surgery</li><li>Psychiatric, psychological, mental or emotional disorders</li><li>Alcohol abuse, drug abuse, self-inflicted injuries, criminal acts</li><li>High-risk activities: rock/mountain climbing, skydiving, bungee jumping, motor racing, paragliding</li><li>Civil disorders, war or acts of war</li><li>Treatment in country of origin; ongoing/chronic condition management</li><li>Cardiac catheterization, angioplasty, or cardiovascular surgery unless pre-approved or emergency admission</li><li>MRI, CAT scans, ultrasounds, or biopsies unless pre-approved</li><li>General check-ups, preventative care, vaccines, rehabilitation</li><li>Eye surgery to correct vision or hearing (unless caused by an injury); routine eye exams</li><li>Hearing devices, eyeglasses, contact lenses, or prosthetic teeth/limbs</li></ul><p>See the "What Is Not Covered" section of the Policy Wording for the complete exclusions list.</p>`,
+        faq: `<p><strong>Q: Are pre-existing conditions covered?</strong><br>A: Yes, if the condition was stable for the stability period you choose (90, 180 or 365 days; shorter periods cost more) before your effective date. Surcharges: 15% for diabetes/heart/stroke, 18.75% for cancer, 10% for respiratory conditions.</p><p><strong>Q: What if I have both diabetes and heart/stroke conditions?</strong><br>A: The system will refuse to cover any conditions. These applicants are not eligible for pre-existing coverage.</p><p><strong>Q: What is the waiting period?</strong><br>A: 5 days if purchased after arrival in Canada. Waived if continuously covered by another Canadian travel insurance policy with no gap.</p><p><strong>Q: What happens if I don't call Trident within 48 hours of an emergency?</strong><br>A: Individual benefit maximums are reduced by 20% and the coverage limit is restricted to $25,000 if you bought $50,000 or more. Always call 1-833-370-8777 as soon as possible.</p><p><strong>Q: Can I get a refund if my Super Visa is denied?</strong><br>A: Yes — full refund with no cancellation fee, provided you supply the IRCC denial letter before the effective date.</p><p><strong>Q: Can family members be covered on the same policy?</strong><br>A: Yes, spouses and dependent children can be added with the same effective and expiry dates.</p>`,
       },
       contracted: true,
     },
@@ -7952,7 +7959,6 @@ function showToast(msg) {
         { label: 'Chiropractor, Osteopath, Podiatrist, etc.', value: 'Up to $300 per practitioner' },
         { label: 'Cremation/Burial', value: 'Max $2,500' },
         { label: 'Repatriation of Remains', value: 'Up to $5,000' },
-        { label: 'Recurrent Condition Coverage', value: 'Up to $25,000 (unique RIMI benefit)' },
         { label: 'Side Trips', value: 'Up to 30 days outside Canada' },
         { label: 'Emergency Claims Phone', value: '1-855-471-4321' },
       ],
@@ -7980,7 +7986,7 @@ function showToast(msg) {
         { label: 'Cancellation Fee – Super Visa', value: '$150' },
         { label: 'Cancellation Fee – Otherwise', value: '$50' },
         { label: 'Walk-in Clinic Visit', value: 'Emergency Only' },
-        { label: 'Follow-Up Visits', value: 'Up to 3 visits (pre-approval required)' },
+        { label: 'Follow-Up Visits', value: 'Up to $1,000 (pre-approval required)' },
         { label: 'Ambulance Transport', value: 'Covered (incl. taxi in lieu)' },
         { label: 'Diagnostics, Lab & X-rays', value: 'Covered (MRI/CT needs pre-approval)' },
         { label: 'Rental/Purchase of Medical Appliances', value: 'Up to $5,000' },
@@ -7988,8 +7994,8 @@ function showToast(msg) {
         { label: 'Prescription Drugs', value: 'Up to $500 per prescription (30-day supply)' },
         { label: 'Dental Pain Relief', value: 'Up to $300' },
         { label: 'Emergency Dental Repair', value: 'Up to $1,000' },
-        { label: 'Accidental Death & Dismemberment', value: 'Up to $50,000' },
-        { label: 'Single Limb/Eye Loss', value: 'Up to $25,000' },
+        { label: 'Accidental Death & Dismemberment', value: 'Up to $100,000' },
+        { label: 'Single Limb/Eye Loss', value: 'Up to $50,000' },
         { label: 'Flight Accident', value: 'Up to $50,000' },
         { label: 'Chiropractor, Osteopath, Podiatrist, Psychiatrist', value: 'Up to $300 per practitioner' },
         { label: 'Repatriation of Remains', value: 'Up to $5,000' },
@@ -8003,7 +8009,7 @@ function showToast(msg) {
         makeClaim: `<p><strong>To report a claim, follow these three steps:</strong></p><ol style="padding-left:16px;line-height:2;"><li>In case of an emergency, call the <strong>24/7 Emergency Assistance Centre</strong> as soon as possible. Failure to do so can decrease your benefit.</li><li>Report your claim within <strong>30 days</strong> by completing a claim form.</li><li>Send all original bills within <strong>90 days</strong> from the day of emergency (keep copies).</li></ol><p><strong>Emergency Contact:</strong><br>MSH Assistance: <strong>1-800-203-8508</strong> or <a href="mailto:mshassistance@mshassistance.com" style="color:var(--navy);">mshassistance@mshassistance.com</a></p><p>Failure to contact MSH Assistance before receiving treatment can decrease your insurance benefit.</p>`,
         refund: `<p><strong>Cancellation Fees:</strong></p><ul><li>Early Cancellation Fee: <strong>$50</strong></li><li>Monthly Set-up Fee: <strong>$120</strong></li><li>Super Visa Cancellation: <strong>$150</strong></li><li>Super Visa with Denied Letter: <strong>$0</strong></li><li>Visitor's Insurance Cancellation: <strong>$50</strong></li><li>Visitor's Insurance with Denied Letter: <strong>$0</strong></li></ul><p>A policy can be cancelled upon the insured's return, even if there are claims.</p>`,
         exclusions: `<p><strong>This policy does not cover losses or expenses related to:</strong></p><ul><li>Pre-existing conditions (Plan 1): any sickness, injury, or medical condition that existed before the effective date</li><li>Pre-existing conditions (Plan 2):<br>• Age ≤69: unstable in 90 days before effective date<br>• Age 70–84: unstable in 180 days before effective date (all medical declaration answers must be NO)</li><li>Sickness/injury an ordinarily prudent person would have sought treatment for in the 90 days before effective date</li><li>Non-emergency treatment; elective or cosmetic surgery</li><li>Pre-existing conditions occurring before effective date when coverage was extended after arrival in Canada</li><li>Costs outside Canada after exceeding 30 consecutive days outside Canada during coverage</li><li>Travelling against physician advice; terminal illness diagnosed before effective date</li><li>Treatment that can reasonably be delayed until return home</li><li>Ongoing/chronic condition management, home health care, investigative testing, rehabilitation, convalescent care</li><li>Treatment purchased to obtain medical care outside country of origin; treatment in country of origin</li><li>Conditions treated during a temporary return to country of origin</li><li>Transplants (cornea, organ, bone marrow), artificial joints, prosthetic devices (except pre-approved emergency stabilization implants)</li><li>Prescription replacement (loss, renewal, inadequate supply); non-Canadian-registered drugs</li><li>Hearing devices, eyeglasses, sunglasses, contact lenses, prosthetic teeth/limbs</li><li>Routine prenatal care; pregnancy/childbirth complications within 9 weeks of expected delivery</li><li>Children under 2: congenital defect-related sickness</li><li>Benefits requiring MSH Assistance pre-approval if not obtained (except life-threatening hospital emergencies)</li><li>Emotional, psychological, or mental disorders unless hospitalized</li><li>Alcohol, prohibited drugs, or other intoxicants contributing to the loss</li><li>Illegal or criminal acts; suicide or self-inflicted injury</li><li>Rock/mountain climbing, hang gliding, parachuting, bungee jumping, skydiving, motorized racing, professional sports, scuba diving (unless NAUI/PADI certified or ≤30m)</li><li>Aircraft piloting or crew</li><li>Government of Canada "Avoid All Travel" or "Avoid Non-Essential Travel" advisory before departure</li><li>War, invasion, civil war, riot, rebellion, revolution, military power, unlawful visit</li><li>Radioactive contamination, nuclear fuel/waste, or weapons of mass destruction</li><li>Armed forces service or training</li><li>Worsening/recurrence due to non-compliance with physician directions</li></ul>`,
-        faq: `<p><strong>Q: Are follow-up visits covered?</strong><br>A: Yes — contact MSH Assistance for follow-up visit coverage details.</p><p><strong>Q: What is the stability period?</strong><br>A: 90 days for ages 69 and under; 180 days for ages 70–84 (with completed Medical Declaration).</p><p><strong>Q: Is there a Medical Declaration Form?</strong><br>A: Yes — required for applicants aged 70+ who want to cover pre-existing medical conditions. All answers must be NO.</p><p><strong>Q: Can I buy this for a Super Visa application?</strong><br>A: Yes. If the visa is declined, full refund with no cancellation fee. Without a denial letter, a $150 fee applies.</p><p><strong>Q: Is the plan available for monthly payments?</strong><br>A: Yes, with a one-time $120 set-up fee.</p><p><strong>Q: Is Virtual Doctor available?</strong><br>A: Yes — free virtual doctor consultations are available.</p>`,
+        faq: `<p><strong>Q: Are follow-up visits covered?</strong><br>A: Yes, up to $1,000 for follow-up visits directly related to the emergency, with prior approval from MSH Assistance.</p><p><strong>Q: What is the stability period?</strong><br>A: 90 days for ages 69 and under; 180 days for ages 70–84 (with completed Medical Declaration).</p><p><strong>Q: Is there a Medical Declaration Form?</strong><br>A: Yes — required for applicants aged 70+ who want to cover pre-existing medical conditions. All answers must be NO.</p><p><strong>Q: Can I buy this for a Super Visa application?</strong><br>A: Yes. If the visa is declined, full refund with no cancellation fee. Without a denial letter, a $150 fee applies.</p><p><strong>Q: Is the plan available for monthly payments?</strong><br>A: Yes, with a one-time $120 set-up fee.</p><p><strong>Q: Is Virtual Doctor available?</strong><br>A: Yes — free virtual doctor consultations are available.</p>`,
       },
       contracted: true,
     },
@@ -8098,21 +8104,21 @@ function showToast(msg) {
         { label: 'Cancellation Fee – Super Visa', value: '$150' },
         { label: 'Cancellation Fee – Otherwise', value: '$50' },
         { label: 'Walk-in Clinic Visit', value: 'Emergency Only' },
-        { label: 'Follow-Up Visits', value: 'Up to 3 visits (pre-approval required)' },
+        { label: 'Follow-Up Visits', value: 'Up to $1,000 (pre-approval required)' },
         { label: 'Ambulance Transport', value: 'Covered (incl. taxi in lieu)' },
         { label: 'Diagnostics, Lab & X-rays', value: 'Covered (MRI/CT needs pre-approval)' },
         { label: 'Rental/Purchase of Medical Appliances', value: 'Up to $5,000' },
-        { label: 'Private Duty Nurse', value: 'Included' },
+        { label: 'Private Duty Nurse', value: 'Up to $5,000' },
         { label: 'Prescription Drugs', value: 'Up to $1,000 per prescription (30-day supply)' },
         { label: 'Dental Pain Relief', value: 'Up to $500' },
         { label: 'Emergency Dental Repair', value: 'Up to $3,000' },
-        { label: 'Accidental Death & Dismemberment', value: 'Up to $50,000' },
-        { label: 'Single Limb/Eye Loss', value: 'Up to $25,000' },
+        { label: 'Accidental Death & Dismemberment', value: 'Up to $100,000' },
+        { label: 'Single Limb/Eye Loss', value: 'Up to $50,000' },
         { label: 'Flight Accident', value: 'Up to $50,000' },
         { label: 'Chiropractor, Osteopath, Podiatrist, Psychiatrist', value: 'Up to $500 per practitioner' },
         { label: 'Repatriation of Remains', value: 'Up to $10,000' },
         { label: 'Cremation/Burial at Place of Death', value: 'Up to $5,000' },
-        { label: 'Transportation to Bedside', value: '$3,000 for round-trip airfare' },
+        { label: 'Transportation to Bedside', value: 'Round-trip airfare + $150/day, max $3,000' },
         { label: 'Meals & Accommodation (Companion)', value: 'Up to $150/day, max $3,000' },
         { label: 'Hospital Allowance', value: '$50/day, max $500' },
         { label: 'Return & Escort of Dependent Children', value: 'Economy airfare incl. escort' },
@@ -8161,7 +8167,7 @@ function showToast(msg) {
         makeClaim: `<ul><li>Call <strong>MSH Assistance</strong> immediately before treatment in any emergency</li><li>Notify within 24 hours of hospitalization</li><li>Submit: Claim Form, itemized bills, physician diagnosis, proof of payment, travel documentation</li><li>All documents due within <strong>90 days</strong></li></ul>`,
         refund: `<ul><li><strong>Visa declined:</strong> Full refund, no fee</li><li><strong>Super Visa:</strong> $150 fee</li><li><strong>Other early cancellations:</strong> $50 fee</li><li>Pro-rata refund for early return or gaining government health coverage</li><li>No refund if claim paid or pending</li></ul>`,
         exclusions: `<ul><li>Unstable pre-existing conditions (90/180 day rules)</li><li>Travel against physician advice; terminal illness</li><li>Elective/cosmetic procedures; ongoing chronic care; pregnancy beyond benefit; mental disorders unless hospitalized</li><li>Alcohol/drug abuse; self-inflicted injury; criminal acts; high-risk activities; war; terrorism</li></ul>`,
-        faq: `<p><strong>Q: What are the key enhancements over Standard?</strong><br>A: Higher limits: $1,000 prescription drugs, $4,000 dental repair, $100,000 accidental death, $5,000 cremation/burial, $10,000 repatriation.</p><p><strong>Q: How many follow-up visits are covered?</strong><br>A: Up to 3 follow-up visits related to a covered emergency.</p><p><strong>Q: Is a medical questionnaire required?</strong><br>A: May be required for older applicants or those with pre-existing conditions.</p><p><strong>Q: What is the waiting period?</strong><br>A: 48 hours (under 70); 5 days (70+), if purchased after arrival in Canada.</p>`,
+        faq: `<p><strong>Q: What are the key enhancements over Standard?</strong><br>A: Higher limits: $1,000 prescription drugs, $3,000 dental repair, $5,000 cremation/burial, $10,000 repatriation, plus bedside travel, meals &amp; accommodation, hospital allowance, children's return and excess baggage.</p><p><strong>Q: Are follow-up visits covered?</strong><br>A: Up to $1,000 for follow-up visits directly related to the emergency, with prior approval from MSH Assistance.</p><p><strong>Q: Is a medical questionnaire required?</strong><br>A: May be required for older applicants or those with pre-existing conditions.</p><p><strong>Q: What is the waiting period?</strong><br>A: 48 hours if purchased within 30 days of arriving in Canada; 8 days if purchased more than 30 days after arrival.</p>`,
       },
       contracted: true,
     },
@@ -8373,7 +8379,9 @@ function showToast(msg) {
         { label: 'COVID-19 Coverage', value: 'Covered' },
         { label: 'Ambulance Fee', value: 'Covered' },
         { label: 'Walk-in Clinic Visit', value: 'Covered (For Medical Emergencies)' },
+        { label: 'Follow-Up Visits', value: '3 visits, max $3,000' },
         { label: 'Prescription Drugs', value: '30-day supply up to $1,000 (To Treat Medical Emergencies)' },
+        { label: 'Emergency Dental (Injury)', value: 'Max $2,000' },
         { label: 'Dental Pain Relief', value: 'Max $300' },
         { label: 'Accidental Death', value: 'Not Covered' },
         { label: 'Cremation/Burial', value: 'Max $4,000' },
@@ -8423,26 +8431,26 @@ function showToast(msg) {
       items: [
         { label: 'Hospitalization', value: 'Up to Sum Insured' },
         { label: 'COVID-19 Coverage', value: 'Covered' },
-        { label: 'Pre-existing Medical Conditions Coverage', value: 'Included' },
+        { label: 'Pre-existing Medical Conditions Coverage', value: 'Included, ages 0–79 (age 70–79 excludes heart, brain & lung); not available at 80–85' },
         { label: 'Ambulance Fee', value: 'Covered' },
         { label: 'Walk-in Clinic Visit', value: 'Covered (For Medical Emergencies)' },
-        { label: 'Follow-Up Visits', value: '$3,000' },
+        { label: 'Follow-Up Visits', value: '3 visits, max $5,000' },
         { label: 'Prescription Drugs', value: '30-day supply (To Treat Medical Emergencies)' },
-        { label: 'Dental Pain Relief', value: 'Max $500' },
-        { label: 'Accidental Death', value: 'Max $100,000' },
+        { label: 'Dental Pain Relief', value: 'Max $600' },
+        { label: 'Accidental Death', value: 'Up to plan limit, max $100,000' },
         { label: 'Cremation/Burial', value: 'Max $6,000' },
         { label: 'Repatriation of Remains', value: '$16,000' },
-        { label: 'Paramedical Services', value: '$500/Category' },
+        { label: 'Paramedical Services', value: '$750/Category' },
         { label: 'Side Trips', value: 'Covered' },
       ],
-      note: '*Important notice: The above is only a Summary of Benefits; for complete details, refer to Policy Wording. For monthly plans, 2 months Premium + $60 plan set up required.',
+      note: '*Important notice: The above is only a Summary of Benefits; for complete details, refer to Policy Wording. For monthly plans, 2 months Premium + $100 non-refundable billing fee required (90+ travel days).',
       link: '',
       accordion: {
         eligibility: `<ul><li>Age: over 14 days old and under 86 years for entire period of coverage</li><li>Ages 70–85: limited to $100,000 maximum coverage</li><li>Not diagnosed with or treated for: pancreatic/liver cancer, metastasized cancer, kidney dialysis, organ transplant, congestive heart failure, terminal illness</li><li>Not residing in nursing home, assisted living, hospice, or rehab centre at purchase</li><li>Does not require daily living assistance; no untreated aneurysm; no physician travel advisory</li><li>Premier Plan includes pre-existing medical condition coverage</li></ul>`,
         makeClaim: `<ul><li>Contact Travelance emergency assistance immediately before hospital admission, or within 24 hours of a life/organ-threatening emergency</li><li>Submit: completed claim forms, original receipts, written physician diagnosis report</li><li>Original documentation required; certified copies accepted only with reasonable cause</li><li>All documents including translations (English or French) at your expense</li><li>For monthly plans: 2 months premium + $60 set-up fee required</li></ul>`,
         refund: `<ul><li>10-day free look: full refund before Period of Coverage begins</li><li><strong>Visa denied:</strong> Full refund, no fee</li><li><strong>No longer eligible before start:</strong> Full refund, no fee</li><li><strong>Cancel before departure (other reasons):</strong> $250 fee</li><li><strong>Cancel, stay in Canada:</strong> $250 fee</li><li><strong>Return home early:</strong> $50 fee</li><li><strong>Enrolled in government health plan:</strong> $50 fee</li><li>No refund after a claim is submitted</li></ul>`,
         exclusions: `<ul><li>Pre-existing conditions not stable within the required stability period</li><li>Terminal illness, congestive heart failure, dialysis, specific cancers; untreated aneurysm</li><li>Travel against physician advice; elective/cosmetic procedures; chronic care</li><li>Pregnancy beyond benefit; childbirth; mental disorders unless hospitalized</li><li>Alcohol/drug abuse; self-inflicted injury; criminal acts; high-risk activities; war; terrorism</li></ul>`,
-        faq: `<p><strong>Q: How does Premier differ from Essential?</strong><br>A: Premier includes pre-existing condition coverage, higher dental ($500), $100,000 accidental death, $16,000 repatriation, and $6,000 cremation/burial.</p><p><strong>Q: Is follow-up treatment covered?</strong><br>A: Yes, up to $3,000 for follow-up treatment related to a covered emergency.</p><p><strong>Q: What is the monthly plan setup fee?</strong><br>A: 2 months premium plus a $60 set-up fee.</p><p><strong>Q: Is COVID-19 covered?</strong><br>A: Yes, COVID-19 is covered as an emergency medical condition.</p>`,
+        faq: `<p><strong>Q: How does Premier differ from Essential?</strong><br>A: Premier includes pre-existing condition coverage, higher dental ($5,000 injury / $600 pain), accidental death up to $100,000, $16,000 repatriation, and $6,000 cremation/burial.</p><p><strong>Q: Is follow-up treatment covered?</strong><br>A: Yes, up to $5,000 and 3 visits for follow-up treatment related to a covered emergency.</p><p><strong>Q: What is the monthly plan setup fee?</strong><br>A: 2 months premium plus a $100 non-refundable billing fee, for plans of 90 travel days or more.</p><p><strong>Q: Is COVID-19 covered?</strong><br>A: Yes, COVID-19 is covered as an emergency medical condition.</p>`,
       },
       contracted: false,
     },
@@ -8782,7 +8790,6 @@ function showToast(msg) {
       if (data.cancelVisaRefused === '$0') html += '<div class="pov-note"><strong>Visa refusal ($0 fee):</strong> Denial letter from Immigration Canada required. Refund request must be submitted within <strong>60 days</strong> of the refusal date.</div>';
       if (data.cancelSuperVisa) html += '<div class="pov-note"><strong>Super Visa cancellation ($150 fee)</strong> applies when the policy is cancelled before the start date with an approved visa, or if a cancellation letter is not provided.</div>';
       if (data.cancelOther) html += '<div class="pov-note"><strong>Early departure refund:</strong> A <strong>boarding pass</strong> must be provided as proof of early return date. Refund request must be submitted within <strong>60 days</strong> of return.</div>';
-      html += '<div class="pov-note"><strong>Couple coverage:</strong> The selected coverage amount applies to each insured person separately. It is not combined or shared and cannot be transferred between persons.</div>';
     
       } else {
         const H = s => '<strong>' + s + '</strong>';
@@ -8863,8 +8870,10 @@ function showToast(msg) {
               ['If a claim occurs', d.claimOccurs || 'Full year payable']] : [],
             notes: [H('No premium refund') + ' if a claim is paid, pending or declined.'] }],
           ['trustone-', { rows: d => [
-              ['Super Visa monthly upfront', d.monthlyUpfront || "2 months' + $50/person"]],
-            notes: [] }],
+              ['Super Visa monthly upfront', d.monthlyUpfront || "2 months' premium + $50 set-up fee"],
+              ['Early return cancellation', '$50 fee'],
+              ['Super Visa cancel before arrival (no refusal letter)', '$250 fee']],
+            notes: ['Monthly: the ' + H('$50 set-up fee is non-refundable') + '; if you claim, the full year is payable. ' + H('No refund') + ' if a claim is paid, pending or declined. A ' + H('10-day free look') + ' gives a full refund.'] }],
         ];
         const hit = PAY.find(x => carrierId === x[0] || carrierId.startsWith(x[0]));
         const info = hit ? hit[1] : null;
@@ -8888,7 +8897,6 @@ function showToast(msg) {
             (info.notes || []).forEach(n => { html += '<div class="pov-note">' + n + '</div>'; });
           }
         }
-        html += '<div class="pov-note"><strong>Couple coverage:</strong> The selected coverage amount applies to each insured person separately. It is not combined or shared and cannot be transferred between persons.</div>';
       }
     }
 
