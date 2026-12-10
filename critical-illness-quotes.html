@@ -3461,6 +3461,7 @@ window.addEventListener('load', function(){ window.scrollTo(0,0); });
     document.getElementById('quote-layout').classList.remove('results-active');
   }
   async function sendLead(name, email, phone) {
+    if (document.documentElement.classList.contains('wiz-admin')) return; // advisor mode: no lead
     if (!FORMSPREE_FORM_ID) return;
     const p = lastQuoteParams;
     try {
@@ -3596,5 +3597,6 @@ window.addEventListener('load', function(){ window.scrollTo(0,0); });
   }
   ageToDob('age1','dob1'); ciAgeNote();
 </script>
+<script src="admin.js"></script>
 </body>
 </html>

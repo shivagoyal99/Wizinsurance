@@ -9708,6 +9708,7 @@ ${'</sc'+'ript>'}
   }
 
   async function sendLead(name, email, phone, age, coverage, days, pre) {
+    if (document.documentElement.classList.contains('wiz-admin')) return; // advisor mode: no lead
     const endpoint = FORMSPREE_FORM_ID ? `https://formspree.io/f/${FORMSPREE_FORM_ID}` : null;
     if (!endpoint) return;
     try {
@@ -9955,5 +9956,6 @@ document.addEventListener('keydown', function(e) {
 });
 
 </script>
+<script src="admin.js"></script>
 </body>
 </html>

@@ -3780,6 +3780,7 @@ document.addEventListener('keydown', function(e) {
   }
 
   async function sendLead(name, email, phone) {
+    if (document.documentElement.classList.contains('wiz-admin')) return; // advisor mode: no lead
     if (!FORMSPREE_FORM_ID) return;
     const p = lastQuoteParams;
     try {
@@ -4064,5 +4065,6 @@ document.addEventListener('keydown', function(e) {
   ageToDob('age1','dob1'); liAgeNote();
 </script>
 
+<script src="admin.js"></script>
 </body>
 </html>
